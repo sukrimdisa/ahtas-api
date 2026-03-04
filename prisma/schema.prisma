@@ -1,0 +1,108 @@
+// prisma/schema.prisma
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Models ───────────────────────────────────────────────────────────────────
+// Note: SQLite does not support enums — all enum-like fields use String
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  phone        String?
+  role         String   @default("CUSTOMER")
+  passwordHash String
+  createdAt    DateTime @default(now())
+
+  therapist    Therapist?
+  appointments Appointment[] @relation("CustomerAppointments")
+}
+
+model Therapist {
+  id             String  @id
+  user           User    @relation(fields: [id], references: [id])
+  specialization String?
+  isActive       Boolean @default(true)
+
+  therapistServices TherapistService[]
+  availabilities    Availability[]
+  appointments      Appointment[]
+}
+
+model Service {
+  id          String   @id @default(cuid())
+  name        String
+  durationMin Int
+  bufferMin   Int      @default(0)
+  price       String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  therapistServices TherapistService[]
+  appointments      Appointment[]
+}
+
+model TherapistService {
+  therapistId String
+  serviceId   String
+  therapist   Therapist @relation(fields: [therapistId], references: [id])
+  service     Service   @relation(fields: [serviceId], references: [id])
+
+  @@id([therapistId, serviceId])
+}
+
+model Room {
+  id       String  @id @default(cuid())
+  name     String
+  roomType String?
+  isActive Boolean @default(true)
+
+  appointments Appointment[]
+}
+
+model Availability {
+  id          String           @id @default(cuid())
+  therapistId String
+  therapist   Therapist        @relation(fields: [therapistId], references: [id])
+  date        DateTime
+  startTime   String
+  endTime     String
+  type        String   @default("AVAILABLE")
+  createdAt   DateTime         @default(now())
+}
+
+model Appointment {
+  id          String            @id @default(cuid())
+  customerId  String
+  customer    User              @relation("CustomerAppointments", fields: [customerId], references: [id])
+  therapistId String
+  therapist   Therapist         @relation(fields: [therapistId], references: [id])
+  roomId      String
+  room        Room              @relation(fields: [roomId], references: [id])
+  serviceId   String
+  service     Service           @relation(fields: [serviceId], references: [id])
+  startDt     DateTime
+  endDt       DateTime
+  status      String   @default("BOOKED")
+  createdAt   DateTime          @default(now())
+
+  notifications Notification[]
+}
+
+model Notification {
+  id          String             @id @default(cuid())
+  apptId      String
+  appointment Appointment        @relation(fields: [apptId], references: [id])
+  channel     String
+  scheduledAt DateTime
+  status      String   @default("PENDING")
+  sentAt      DateTime?
+  createdAt   DateTime           @default(now())
+}
