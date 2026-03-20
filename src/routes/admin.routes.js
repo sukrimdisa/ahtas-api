@@ -51,6 +51,34 @@ r.get("/metrics", requireAuth, requireRole("ADMIN"), async (req, res) => {
   const utilisation  = availableMinutes > 0 ? (bookedMinutes / availableMinutes) : 0;
   const noShowRate   = totalBookings    > 0 ? (noShowCount   / totalBookings)    : 0;
 
+  const revenue = appts.reduce((sum, a) => sum + Number(a.totalAmount || 0), 0);
+
+  const customerCount = await prisma.user.count({
+    where: {
+      role: "CUSTOMER",
+      appointments: {
+        some: {
+          startDt: { gte: startDt, lt: endDt },
+          status: { notIn: ["CANCELLED"] }
+        }
+      }
+    }
+  });
+
+  const therapistBookings = await prisma.appointment.groupBy({
+    by: ["therapistId"],
+    where: {
+      startDt: { gte: startDt, lt: endDt },
+      status: { notIn: ["CANCELLED"] }
+    },
+    _count: { _all: true }
+  });
+
+  const therapistUtilisation = therapistBookings.map(t => ({
+    therapistId: t.therapistId,
+    bookings: t._count._all
+  }));
+
   res.json({
     start,
     end,
@@ -59,7 +87,10 @@ r.get("/metrics", requireAuth, requireRole("ADMIN"), async (req, res) => {
     noShowRate,
     bookedMinutes,
     availableMinutes,
-    utilisation
+    utilisation,
+    revenue,
+    customerCount,
+    therapistUtilisation
   });
 });
 

@@ -30,6 +30,7 @@ model Therapist {
   user           User    @relation(fields: [id], references: [id])
   specialization String?
   isActive       Boolean @default(true)
+  commission     Float   @default(0.7)
 
   therapistServices TherapistService[]
   availabilities    Availability[]
@@ -79,19 +80,23 @@ model Availability {
 }
 
 model Appointment {
-  id          String            @id @default(cuid())
-  customerId  String
-  customer    User              @relation("CustomerAppointments", fields: [customerId], references: [id])
-  therapistId String
-  therapist   Therapist         @relation(fields: [therapistId], references: [id])
-  roomId      String
-  room        Room              @relation(fields: [roomId], references: [id])
-  serviceId   String
-  service     Service           @relation(fields: [serviceId], references: [id])
-  startDt     DateTime
-  endDt       DateTime
-  status      String   @default("BOOKED")
-  createdAt   DateTime          @default(now())
+  id              String       @id @default(cuid())
+  bookingRef      String       @unique @default(cuid())
+  customerId      String
+  customer        User         @relation("CustomerAppointments", fields: [customerId], references: [id])
+  therapistId     String
+  therapist       Therapist    @relation(fields: [therapistId], references: [id])
+  roomId          String
+  room            Room         @relation(fields: [roomId], references: [id])
+  serviceId       String
+  service         Service      @relation(fields: [serviceId], references: [id])
+  startDt         DateTime
+  endDt           DateTime
+  totalAmount     Float        @default(0)
+  therapistIncome Float        @default(0)
+  status          String       @default("BOOKED")
+  paymentStatus   String       @default("PENDING")
+  createdAt       DateTime     @default(now())
 
   notifications Notification[]
 }

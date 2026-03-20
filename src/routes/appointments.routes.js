@@ -1,7 +1,10 @@
 import { Router } from "express";
+import { randomUUID } from "crypto";
 import { z } from "zod";
 import { prisma } from "../server.js";
 import { requireAuth } from "../middlewares/auth.js";
+import { sendConfirmation } from "../config/mailer.js";
+import { backupBookingToSheet } from "../config/google.js";
 
 const r = Router();
 
@@ -191,16 +194,24 @@ r.post("/", requireAuth, async (req, res) => {
     return res.status(409).json({ message: "No room available for selected slot", suggestedSlots });
   }
 
+  const amount = Number(service.price || 0);
+  const income = amount * Number(therapist.commission ?? 0.7);
+  const bookingRef = `AHTAS-${randomUUID().replace(/-/g, "").slice(0, 8).toUpperCase()}`;
+
   // ── Create appointment ────────────────────────────────────────────────────
   const appt = await prisma.appointment.create({
     data: {
+      bookingRef,
       customerId,
       therapistId,
-      roomId:    chosenRoomId,
+      roomId:          chosenRoomId,
       serviceId,
       startDt,
       endDt,
-      status:    "BOOKED"
+      totalAmount:     amount,
+      therapistIncome: income,
+      paymentStatus:   req.body.paymentStatus || "PENDING",
+      status:          "CONFIRMED"
     }
   });
 
@@ -214,6 +225,32 @@ r.post("/", requireAuth, async (req, res) => {
     await prisma.notification.create({
       data: { apptId: appt.id, channel: "EMAIL", scheduledAt: scheduleAt }
     });
+  }
+
+  const customer = await prisma.user.findUnique({ where: { id: customerId } });
+  const therapistUser = await prisma.user.findUnique({ where: { id: therapistId } });
+
+  try {
+    await sendConfirmation(customer?.email, {
+      bookingRef: appt.bookingRef,
+      service: service.name,
+      date: startDt.toISOString(),
+      therapist: therapistUser?.name || therapistId,
+      totalAmount: appt.totalAmount
+    });
+  } catch (err) {
+    console.error("Email confirmation failed:", err?.message || err);
+  }
+
+  try {
+    await backupBookingToSheet({
+      ...appt,
+      startDt: appt.startDt.toISOString(),
+      endDt: appt.endDt.toISOString(),
+      createdAt: appt.createdAt.toISOString()
+    });
+  } catch (err) {
+    console.error("Google Sheets backup failed:", err?.message || err);
   }
 
   return res.json({ appointment: appt, allocatedRoomId: chosenRoomId, reminderScheduledAt: scheduleAt });
